@@ -91,6 +91,8 @@
             align-items: center;
             position: relative;
             overflow: hidden;
+            /* Eliminates default mobile browser tap delay */
+            touch-action: manipulation; 
             transition: transform 0.05s ease;
         }
 
@@ -130,11 +132,6 @@
         }
 
         /* Specific SVG Icon sizing */
-        .icon {
-            width: 28px;
-            height: 28px;
-            fill: currentColor;
-        }
         .icon-stroke {
             width: 28px;
             height: 28px;
@@ -156,7 +153,6 @@
 
     <div class="calculator">
         <div class="display">
-            <!-- Only one display element now. No preview. -->
             <div class="main-expression" id="main-expression"></div>
         </div>
 
@@ -189,7 +185,6 @@
             <button class="btn-num" data-number="0">0</button>
             <button class="btn-num" data-number=".">.</button>
             <button class="btn-num" id="delete-btn">
-                <!-- Backspace Icon matching Android -->
                 <svg class="icon-stroke" viewBox="0 0 24 24">
                     <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path>
                     <line x1="18" y1="9" x2="12" y2="15"></line>
@@ -218,45 +213,39 @@
                 this.mainDisplay = mainDisplay;
                 
                 this.activeMagicMode = null; 
-                this.pendingClick = null;
-                this.clickTimeout = null;
-                this.doubleTapThreshold = 250; // ms
+                this.lastTap = { number: null, time: 0 };
+                this.doubleTapThreshold = 350; // ms to trigger double tap
 
                 this.clear();
-            }
-
-            // Immediately puts a pending number on screen if typing fast
-            flushPendingClick() {
-                if (this.pendingClick) {
-                    clearTimeout(this.clickTimeout);
-                    this.appendString(this.pendingClick.number);
-                    this.pendingClick = null;
-                }
             }
 
             handleNumberClick(number) {
                 const now = new Date().getTime();
 
-                // MAGIC TRIGGER INTERCEPTOR
-                if (this.pendingClick && this.pendingClick.number === number && (now - this.pendingClick.time < this.doubleTapThreshold)) {
-                    // Double tap detected! Throw away the visual typing entirely.
-                    clearTimeout(this.clickTimeout);
-                    this.pendingClick = null; 
+                // MAGIC TRIGGER INTERCEPTOR (Zero Latency Version)
+                if (this.lastTap.number === number && (now - this.lastTap.time) < this.doubleTapThreshold) {
                     
+                    // Double tap detected on a magic trigger number (1-5)
                     if (['1', '2', '3', '4', '5'].includes(number)) {
                         this.activeMagicMode = parseInt(number);
+                        
+                        // Silently erase the FIRST tap that we just put on the screen
+                        if (!this.hasEvaluated) {
+                            this.expression = this.expression.slice(0, -1);
+                            this.updateDisplay();
+                        }
                     }
-                    // Return immediately so the number is NEVER shown on screen.
+                    
+                    // Reset tap tracker so a triple tap doesn't cause bugs
+                    this.lastTap = { number: null, time: 0 };
+                    
+                    // Exit immediately without adding the second tap to the screen
                     return; 
                 }
 
-                this.flushPendingClick();
-                this.pendingClick = { number: number, time: now };
-                
-                this.clickTimeout = setTimeout(() => {
-                    this.appendString(number);
-                    this.pendingClick = null;
-                }, this.doubleTapThreshold);
+                // If not a double tap, record this tap and append INSTANTLY
+                this.lastTap = { number: number, time: now };
+                this.appendString(number);
             }
 
             appendString(char) {
@@ -265,7 +254,7 @@
                     this.hasEvaluated = false;
                 }
 
-                // Prevent multiple decimals in one number segment
+                // Prevent multiple decimals
                 if (char === '.') {
                     const parts = this.expression.split(/[+\-*/()]/);
                     const currentNumber = parts[parts.length - 1];
@@ -277,12 +266,11 @@
             }
 
             appendOperator(operator) {
-                this.flushPendingClick();
-                this.hasEvaluated = false; // Keep calculating from previous result
+                this.lastTap = { number: null, time: 0 }; // Reset magic tracker
+                this.hasEvaluated = false;
 
                 if (this.expression === '' && operator !== '-' && operator !== '(') return;
 
-                // Replace last char if it's already an operator
                 const lastChar = this.expression.slice(-1);
                 if (['+', '-', '*', '/'].includes(lastChar) && ['+', '-', '*', '/'].includes(operator)) {
                     this.expression = this.expression.slice(0, -1) + operator;
@@ -294,7 +282,7 @@
             }
 
             handleBracket() {
-                this.flushPendingClick();
+                this.lastTap = { number: null, time: 0 }; // Reset magic tracker
                 if (this.hasEvaluated) {
                     this.expression = '';
                     this.hasEvaluated = false;
@@ -302,13 +290,11 @@
 
                 const openCount = (this.expression.match(/\(/g) || []).length;
                 const closeCount = (this.expression.match(/\)/g) || []).length;
-
                 const lastChar = this.expression.slice(-1);
-                // If we have unclosed brackets and the last char isn't an open bracket or operator, close it
+
                 if (openCount > closeCount && !['+', '-', '*', '/', '('].includes(lastChar) && this.expression !== '') {
                     this.expression += ')';
                 } else {
-                    // Otherwise open a new one (inserting a multiply implicitly if appending to a number)
                     if (this.expression !== '' && !['+', '-', '*', '/', '('].includes(lastChar)) {
                         this.expression += '*(';
                     } else {
@@ -319,16 +305,14 @@
             }
 
             clear() {
-                this.pendingClick = null;
-                clearTimeout(this.clickTimeout);
-                
+                this.lastTap = { number: null, time: 0 }; // Reset magic tracker
                 this.expression = '';
                 this.hasEvaluated = false;
                 this.updateDisplay();
             }
 
             delete() {
-                this.flushPendingClick();
+                this.lastTap = { number: null, time: 0 }; // Reset magic tracker
                 if (this.hasEvaluated) {
                     this.clear();
                     return;
@@ -337,32 +321,22 @@
                 this.updateDisplay();
             }
 
-            // Evaluation engine (now only fires on equals)
             evaluateExpression() {
                 try {
-                    // Strip trailing operators/open brackets before attempting to calculate
                     let cleanExpr = this.expression.replace(/[+\-*/(]+$/, '');
                     if (cleanExpr === '') return '';
-                    
-                    // Convert % to /100 logic for evaluation
                     cleanExpr = cleanExpr.replace(/%/g, '/100');
-
-                    // Safe evaluation
                     let result = new Function('return ' + cleanExpr)();
-                    
                     if (result === undefined || isNaN(result) || result === Infinity) return '';
-
-                    // Fix JavaScript float precision issues
                     result = Math.round(result * 10000000000) / 10000000000;
                     return result.toString();
                 } catch (e) {
-                    return ''; // Silently fail if expression isn't complete yet
+                    return ''; 
                 }
             }
 
             compute() {
-                this.flushPendingClick();
-
+                this.lastTap = { number: null, time: 0 }; // Reset magic tracker
                 if (this.expression === '') return;
 
                 // ==========================================
@@ -391,18 +365,12 @@
                 this.updateDisplay();
             }
 
-            // Adds commas to numbers safely
             formatNumberString(str) {
-                // If it precisely matches a magic string config, DO NOT add commas.
                 if ([MAGIC_NUMBER_1, MAGIC_NUMBER_2, MAGIC_NUMBER_3, MAGIC_NUMBER_4, MAGIC_NUMBER_5].includes(str.replace(/\s+/g, ''))) {
                     return str;
                 }
-
-                // Add spaces around operators for UI, and replace code operators with visual ones
                 let disp = str.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
                 disp = disp.replace(/([×÷−+])/g, ' $1 ');
-
-                // Add commas to numbers
                 return disp.replace(/(\d+\.?\d*)/g, function(match) {
                     let parts = match.split('.');
                     parts[0] = parseFloat(parts[0]).toLocaleString('en-US');
@@ -411,7 +379,6 @@
             }
 
             updateDisplay() {
-                // Resize font if expression gets too long
                 if (this.expression.length > 12) {
                     this.mainDisplay.style.fontSize = '2.5rem';
                 } else if (this.expression.length > 8) {
@@ -420,13 +387,10 @@
                     this.mainDisplay.style.fontSize = '3.5rem';
                 }
 
-                // Show default 0 if empty
                 if (this.expression === '') {
                     this.mainDisplay.innerText = '0';
                     return;
                 }
-
-                // Update main expression
                 this.mainDisplay.innerText = this.formatNumberString(this.expression);
             }
         }
@@ -437,32 +401,29 @@
         const mainExpressionElement = document.getElementById('main-expression');
         const calculator = new Calculator(mainExpressionElement);
 
-        // Numbers & Decimal
         document.querySelectorAll('[data-number]').forEach(button => {
-            button.addEventListener('click', () => {
+            // Using pointerdown for instantly snappy hardware response if supported
+            button.addEventListener('pointerdown', (e) => {
+                // Prevent multi-firing if mouse and touch happen
+                if(e.pointerType === "mouse" && matchMedia('(pointer:coarse)').matches) return; 
+                calculator.handleNumberClick(button.dataset.number);
+            });
+            // Fallback for older browsers
+            button.addEventListener('click', (e) => {
+                if(e.pointerType) return; // Handled by pointerdown
                 calculator.handleNumberClick(button.dataset.number);
             });
         });
 
-        // Basic Operators (+, -, *, /)
         document.querySelectorAll('[data-operator]').forEach(button => {
-            button.addEventListener('click', () => {
-                calculator.appendOperator(button.dataset.operator);
-            });
+            button.addEventListener('pointerdown', () => calculator.appendOperator(button.dataset.operator));
         });
 
-        // Parentheses
-        document.getElementById('bracket-btn').addEventListener('click', () => {
-            calculator.handleBracket();
-        });
-
-        // Actions
-        document.getElementById('equals-btn').addEventListener('click', () => calculator.compute());
-        document.getElementById('clear-btn').addEventListener('click', () => calculator.clear());
-        document.getElementById('delete-btn').addEventListener('click', () => calculator.delete());
+        document.getElementById('bracket-btn').addEventListener('pointerdown', () => calculator.handleBracket());
+        document.getElementById('equals-btn').addEventListener('pointerdown', () => calculator.compute());
+        document.getElementById('clear-btn').addEventListener('pointerdown', () => calculator.clear());
+        document.getElementById('delete-btn').addEventListener('pointerdown', () => calculator.delete());
 
     </script>
 </body>
 </html>
-
-
