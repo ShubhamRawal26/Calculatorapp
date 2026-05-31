@@ -1,0 +1,470 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Magic Calculator</title>
+    <style>
+        /* Exact Colors from Android/Google Calculator */
+        :root {
+            --bg-color: #ffffff;
+            --display-text: #1e1e1e;
+            
+            --btn-bg-num: #e6e8ec; /* Light Gray for numbers */
+            --btn-text-num: #1f1f1f;
+            
+            --btn-bg-op: #cde4fa; /* Light Blue for operators */
+            --btn-text-op: #004a77;
+            
+            --btn-bg-eq: #1e6c31; /* Dark Green for equals */
+            --btn-text-eq: #ffffff;
+
+            --btn-active-overlay: rgba(0, 0, 0, 0.1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: flex-end; 
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .calculator {
+            width: 100%;
+            max-width: 420px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding-bottom: 20px;
+        }
+
+        .display {
+            flex-grow: 1;
+            width: 100%;
+            text-align: right;
+            padding: 40px 24px 30px 24px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            word-wrap: break-word;
+            word-break: break-all;
+        }
+
+        /* The main equation or result */
+        .main-expression {
+            color: var(--display-text);
+            font-size: 3.5rem;
+            font-weight: 400;
+            line-height: 1.1;
+            letter-spacing: -1px;
+            transition: font-size 0.2s ease;
+        }
+
+        .keypad {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            padding: 0 20px;
+        }
+
+        button {
+            border: none;
+            outline: none;
+            border-radius: 40px; /* Pill shape */
+            font-size: 2rem;
+            cursor: pointer;
+            aspect-ratio: 1.1 / 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.05s ease;
+        }
+
+        /* Click animation effect */
+        button::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: var(--btn-active-overlay);
+            opacity: 0;
+            transition: opacity 0.1s ease;
+        }
+        button:active::after {
+            opacity: 1;
+        }
+        button:active {
+            transform: scale(0.95);
+        }
+
+        /* Specific Button Styles */
+        .btn-num {
+            background-color: var(--btn-bg-num);
+            color: var(--btn-text-num);
+            font-size: 2.2rem;
+        }
+
+        .btn-op {
+            background-color: var(--btn-bg-op);
+            color: var(--btn-text-op);
+            font-size: 2.2rem;
+        }
+
+        .btn-eq {
+            background-color: var(--btn-bg-eq);
+            color: var(--btn-text-eq);
+            font-size: 2.4rem;
+        }
+
+        /* Specific SVG Icon sizing */
+        .icon {
+            width: 28px;
+            height: 28px;
+            fill: currentColor;
+        }
+        .icon-stroke {
+            width: 28px;
+            height: 28px;
+            stroke: currentColor;
+            stroke-width: 2;
+            fill: none;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        @media (max-height: 700px) {
+            .keypad { gap: 8px; }
+            button { aspect-ratio: 1.25 / 1; }
+            .main-expression { font-size: 3rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="calculator">
+        <div class="display">
+            <!-- Only one display element now. No preview. -->
+            <div class="main-expression" id="main-expression"></div>
+        </div>
+
+        <div class="keypad">
+            <!-- Row 1 -->
+            <button class="btn-op" id="clear-btn">AC</button>
+            <button class="btn-op" id="bracket-btn">( )</button>
+            <button class="btn-op" data-operator="%">%</button>
+            <button class="btn-op" data-operator="/">÷</button>
+            
+            <!-- Row 2 -->
+            <button class="btn-num" data-number="7">7</button>
+            <button class="btn-num" data-number="8">8</button>
+            <button class="btn-num" data-number="9">9</button>
+            <button class="btn-op" data-operator="*">×</button>
+            
+            <!-- Row 3 -->
+            <button class="btn-num" data-number="4">4</button>
+            <button class="btn-num" data-number="5">5</button>
+            <button class="btn-num" data-number="6">6</button>
+            <button class="btn-op" data-operator="-">−</button>
+            
+            <!-- Row 4 -->
+            <button class="btn-num" data-number="1">1</button>
+            <button class="btn-num" data-number="2">2</button>
+            <button class="btn-num" data-number="3">3</button>
+            <button class="btn-op" data-operator="+">+</button>
+            
+            <!-- Row 5 -->
+            <button class="btn-num" data-number="0">0</button>
+            <button class="btn-num" data-number=".">.</button>
+            <button class="btn-num" id="delete-btn">
+                <!-- Backspace Icon matching Android -->
+                <svg class="icon-stroke" viewBox="0 0 24 24">
+                    <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path>
+                    <line x1="18" y1="9" x2="12" y2="15"></line>
+                    <line x1="12" y1="9" x2="18" y2="15"></line>
+                </svg>
+            </button>
+            <button class="btn-eq" id="equals-btn">=</button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // EDITABLE CONFIGURATION (MAGIC NUMBERS)
+        // ==========================================
+        const MAGIC_NUMBER_1 = "9876543210";
+        const MAGIC_NUMBER_2 = "9123456789";
+        const MAGIC_NUMBER_3 = "9988776655";
+        const MAGIC_NUMBER_4 = "9001122334";
+        const MAGIC_NUMBER_5 = "9112233445";
+
+        // ==========================================
+        // CALCULATOR LOGIC & MAGIC ENGINE
+        // ==========================================
+        class Calculator {
+            constructor(mainDisplay) {
+                this.mainDisplay = mainDisplay;
+                
+                this.activeMagicMode = null; 
+                this.pendingClick = null;
+                this.clickTimeout = null;
+                this.doubleTapThreshold = 250; // ms
+
+                this.clear();
+            }
+
+            // Immediately puts a pending number on screen if typing fast
+            flushPendingClick() {
+                if (this.pendingClick) {
+                    clearTimeout(this.clickTimeout);
+                    this.appendString(this.pendingClick.number);
+                    this.pendingClick = null;
+                }
+            }
+
+            handleNumberClick(number) {
+                const now = new Date().getTime();
+
+                // MAGIC TRIGGER INTERCEPTOR
+                if (this.pendingClick && this.pendingClick.number === number && (now - this.pendingClick.time < this.doubleTapThreshold)) {
+                    // Double tap detected! Throw away the visual typing entirely.
+                    clearTimeout(this.clickTimeout);
+                    this.pendingClick = null; 
+                    
+                    if (['1', '2', '3', '4', '5'].includes(number)) {
+                        this.activeMagicMode = parseInt(number);
+                    }
+                    // Return immediately so the number is NEVER shown on screen.
+                    return; 
+                }
+
+                this.flushPendingClick();
+                this.pendingClick = { number: number, time: now };
+                
+                this.clickTimeout = setTimeout(() => {
+                    this.appendString(number);
+                    this.pendingClick = null;
+                }, this.doubleTapThreshold);
+            }
+
+            appendString(char) {
+                if (this.hasEvaluated) {
+                    this.expression = '';
+                    this.hasEvaluated = false;
+                }
+
+                // Prevent multiple decimals in one number segment
+                if (char === '.') {
+                    const parts = this.expression.split(/[+\-*/()]/);
+                    const currentNumber = parts[parts.length - 1];
+                    if (currentNumber.includes('.')) return;
+                }
+
+                this.expression += char;
+                this.updateDisplay();
+            }
+
+            appendOperator(operator) {
+                this.flushPendingClick();
+                this.hasEvaluated = false; // Keep calculating from previous result
+
+                if (this.expression === '' && operator !== '-' && operator !== '(') return;
+
+                // Replace last char if it's already an operator
+                const lastChar = this.expression.slice(-1);
+                if (['+', '-', '*', '/'].includes(lastChar) && ['+', '-', '*', '/'].includes(operator)) {
+                    this.expression = this.expression.slice(0, -1) + operator;
+                } else {
+                    this.expression += operator;
+                }
+                
+                this.updateDisplay();
+            }
+
+            handleBracket() {
+                this.flushPendingClick();
+                if (this.hasEvaluated) {
+                    this.expression = '';
+                    this.hasEvaluated = false;
+                }
+
+                const openCount = (this.expression.match(/\(/g) || []).length;
+                const closeCount = (this.expression.match(/\)/g) || []).length;
+
+                const lastChar = this.expression.slice(-1);
+                // If we have unclosed brackets and the last char isn't an open bracket or operator, close it
+                if (openCount > closeCount && !['+', '-', '*', '/', '('].includes(lastChar) && this.expression !== '') {
+                    this.expression += ')';
+                } else {
+                    // Otherwise open a new one (inserting a multiply implicitly if appending to a number)
+                    if (this.expression !== '' && !['+', '-', '*', '/', '('].includes(lastChar)) {
+                        this.expression += '*(';
+                    } else {
+                        this.expression += '(';
+                    }
+                }
+                this.updateDisplay();
+            }
+
+            clear() {
+                this.pendingClick = null;
+                clearTimeout(this.clickTimeout);
+                
+                this.expression = '';
+                this.hasEvaluated = false;
+                this.updateDisplay();
+            }
+
+            delete() {
+                this.flushPendingClick();
+                if (this.hasEvaluated) {
+                    this.clear();
+                    return;
+                }
+                this.expression = this.expression.slice(0, -1);
+                this.updateDisplay();
+            }
+
+            // Evaluation engine (now only fires on equals)
+            evaluateExpression() {
+                try {
+                    // Strip trailing operators/open brackets before attempting to calculate
+                    let cleanExpr = this.expression.replace(/[+\-*/(]+$/, '');
+                    if (cleanExpr === '') return '';
+                    
+                    // Convert % to /100 logic for evaluation
+                    cleanExpr = cleanExpr.replace(/%/g, '/100');
+
+                    // Safe evaluation
+                    let result = new Function('return ' + cleanExpr)();
+                    
+                    if (result === undefined || isNaN(result) || result === Infinity) return '';
+
+                    // Fix JavaScript float precision issues
+                    result = Math.round(result * 10000000000) / 10000000000;
+                    return result.toString();
+                } catch (e) {
+                    return ''; // Silently fail if expression isn't complete yet
+                }
+            }
+
+            compute() {
+                this.flushPendingClick();
+
+                if (this.expression === '') return;
+
+                // ==========================================
+                // MAGIC OVERRIDE TRIGGER
+                // ==========================================
+                if (this.activeMagicMode !== null) {
+                    let magicValue = "";
+                    switch (this.activeMagicMode) {
+                        case 1: magicValue = MAGIC_NUMBER_1; break;
+                        case 2: magicValue = MAGIC_NUMBER_2; break;
+                        case 3: magicValue = MAGIC_NUMBER_3; break;
+                        case 4: magicValue = MAGIC_NUMBER_4; break;
+                        case 5: magicValue = MAGIC_NUMBER_5; break;
+                    }
+                    this.expression = magicValue;
+                    this.activeMagicMode = null; // Reset for next time
+                } else {
+                    // Normal math calculation
+                    const finalAns = this.evaluateExpression();
+                    if (finalAns !== '') {
+                        this.expression = finalAns;
+                    }
+                }
+
+                this.hasEvaluated = true;
+                this.updateDisplay();
+            }
+
+            // Adds commas to numbers safely
+            formatNumberString(str) {
+                // If it precisely matches a magic string config, DO NOT add commas.
+                if ([MAGIC_NUMBER_1, MAGIC_NUMBER_2, MAGIC_NUMBER_3, MAGIC_NUMBER_4, MAGIC_NUMBER_5].includes(str.replace(/\s+/g, ''))) {
+                    return str;
+                }
+
+                // Add spaces around operators for UI, and replace code operators with visual ones
+                let disp = str.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+                disp = disp.replace(/([×÷−+])/g, ' $1 ');
+
+                // Add commas to numbers
+                return disp.replace(/(\d+\.?\d*)/g, function(match) {
+                    let parts = match.split('.');
+                    parts[0] = parseFloat(parts[0]).toLocaleString('en-US');
+                    return parts.join('.');
+                });
+            }
+
+            updateDisplay() {
+                // Resize font if expression gets too long
+                if (this.expression.length > 12) {
+                    this.mainDisplay.style.fontSize = '2.5rem';
+                } else if (this.expression.length > 8) {
+                    this.mainDisplay.style.fontSize = '3rem';
+                } else {
+                    this.mainDisplay.style.fontSize = '3.5rem';
+                }
+
+                // Show default 0 if empty
+                if (this.expression === '') {
+                    this.mainDisplay.innerText = '0';
+                    return;
+                }
+
+                // Update main expression
+                this.mainDisplay.innerText = this.formatNumberString(this.expression);
+            }
+        }
+
+        // ==========================================
+        // INITIALIZATION & EVENT LISTENERS
+        // ==========================================
+        const mainExpressionElement = document.getElementById('main-expression');
+        const calculator = new Calculator(mainExpressionElement);
+
+        // Numbers & Decimal
+        document.querySelectorAll('[data-number]').forEach(button => {
+            button.addEventListener('click', () => {
+                calculator.handleNumberClick(button.dataset.number);
+            });
+        });
+
+        // Basic Operators (+, -, *, /)
+        document.querySelectorAll('[data-operator]').forEach(button => {
+            button.addEventListener('click', () => {
+                calculator.appendOperator(button.dataset.operator);
+            });
+        });
+
+        // Parentheses
+        document.getElementById('bracket-btn').addEventListener('click', () => {
+            calculator.handleBracket();
+        });
+
+        // Actions
+        document.getElementById('equals-btn').addEventListener('click', () => calculator.compute());
+        document.getElementById('clear-btn').addEventListener('click', () => calculator.clear());
+        document.getElementById('delete-btn').addEventListener('click', () => calculator.delete());
+
+    </script>
+</body>
+</html>
+
+
+```
